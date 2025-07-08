@@ -75,7 +75,7 @@ async function makeBins(nodeModulesPath, scope, segmentsUp) {
                             binPath
                         )}" "%*"`
                     } else {
-                        binExec = `#!/usr/bin/env bash\nexec node "${path.join(
+                        binExec = `#!/usr/bin/bash\nexec node "${path.join(
                             ...segmentsUp,
                             packageName,
                             binPath

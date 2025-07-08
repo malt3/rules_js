@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/usr/bin/bash
 set -o errexit -o nounset -o pipefail
 
 PACKAGE_DIR1="$1"

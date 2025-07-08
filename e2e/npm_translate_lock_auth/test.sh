@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/usr/bin/bash
 set -o errexit -o nounset -o pipefail
 
 # Integration test for use_home_npmrc

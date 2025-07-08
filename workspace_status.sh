@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/usr/bin/bash
 # See https://bazel.build/docs/user-manual#workspace-status
 
 # Starts with the STABLE_ prefix so that Bazel will always rebuild stamped outputs if the git tag changes.

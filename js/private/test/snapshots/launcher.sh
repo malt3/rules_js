@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/usr/bin/bash
 
 # This bash script is a wrapper around the NodeJS JavaScript file
 # entry point with the following bazel label:

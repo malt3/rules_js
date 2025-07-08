@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/usr/bin/bash
 
 # This bash script is a wrapper around the NodeJS JavaScript file
 # entry point with the following bazel label:
@@ -118,7 +118,7 @@ _exit() {
 
     if [ "${STDERR_CAPTURE:-}" ]; then
         if [ "${JS_BINARY__STDERR_OUTPUT_FILE:-}" ]; then
-            cp -f "$STDERR_CAPTURE" "$JS_BINARY__STDERR_OUTPUT_FILE"
+            /usr/bin/cp -f "$STDERR_CAPTURE" "$JS_BINARY__STDERR_OUTPUT_FILE"
         fi
         if [ "$EXIT_CODE" != 0 ] || [ -z "${JS_BINARY__SILENT_ON_SUCCESS:-}" ]; then
             cat "$STDERR_CAPTURE" >&2
@@ -128,7 +128,7 @@ _exit() {
 
     if [ "${STDOUT_CAPTURE:-}" ]; then
         if [ "${JS_BINARY__STDOUT_OUTPUT_FILE:-}" ]; then
-            cp -f "$STDOUT_CAPTURE" "$JS_BINARY__STDOUT_OUTPUT_FILE"
+            /usr/bin/cp -f "$STDOUT_CAPTURE" "$JS_BINARY__STDOUT_OUTPUT_FILE"
         fi
         if [ "$EXIT_CODE" != 0 ] || [ -z "${JS_BINARY__SILENT_ON_SUCCESS:-}" ]; then
             cat "$STDOUT_CAPTURE"
@@ -362,7 +362,7 @@ if [ "${COVERAGE_DIR:-}" ]; then
 fi
 
 # Put the node wrapper directory on the path so that child processes find it first
-PATH="$(dirname "$JS_BINARY__NODE_WRAPPER"):$PATH"
+PATH="$(/usr/bin/dirname "$JS_BINARY__NODE_WRAPPER"):$PATH"
 export PATH
 
 # Debug logs

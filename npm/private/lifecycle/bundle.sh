@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/usr/bin/bash
 set -o errexit -o nounset
 # Bundle our program with its two dependencies, because they're large:
 # ┌─────────────────┬──────────────┬────────┐

@@ -9,7 +9,7 @@
 # then it could be hoisted to bazel-lib where we have other bash snippets.
 BASH_INITIALIZE_RUNFILES = r"""
 # It helps to determine if we are running on a Windows environment (excludes WSL as it acts like Unix)
-case "$(uname -s)" in
+case "$(/usr/bin/uname -s)" in
 CYGWIN*) _IS_WINDOWS=1 ;;
 MINGW*) _IS_WINDOWS=1 ;;
 MSYS_NT*) _IS_WINDOWS=1 ;;
@@ -92,7 +92,7 @@ else
             break
         fi
 
-        readlink="$(readlink "$self")"
+        readlink="$(/usr/bin/readlink "$self")"
         if [[ "$readlink" == /* ]]; then
             self="$readlink"
         else

@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/usr/bin/bash
 
 bazel run @@//v54:repos
 bazel run @@//v60:repos

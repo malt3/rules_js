@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/usr/bin/bash
 set -o errexit -o nounset -o pipefail
 
 BZLMOD_FLAG="${BZLMOD_FLAG:---enable_bzlmod=1}"

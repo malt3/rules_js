@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/usr/bin/bash
 
 readonly PUBLISH_A="$1"
 readonly PUBLISH_B="$2"

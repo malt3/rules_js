@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/usr/bin/bash
 set -o errexit -o nounset -o pipefail
 
 # @rollup npm package should use registry.npmjs.org as per @rollup:registry=https://registry.npmjs.org/ override

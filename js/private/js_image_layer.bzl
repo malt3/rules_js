@@ -292,7 +292,7 @@ The default layer groups are as follows and always created.
 # See https://github.com/aspect-build/rules_js/tree/dbb5af0d2a9a2bb50e4cf4a96dbc582b27567155#running-nodejs-programs
 # for why this is needed.
 _LAUNCHER_PREABMLE = """\
-#!/usr/bin/env bash
+#!/usr/bin/bash
 
 export BAZEL_BINDIR="."
 
@@ -304,7 +304,7 @@ def _write_laucher(ctx, real_binary):
     launcher = ctx.actions.declare_file("%s_launcher" % ctx.label.name)
 
     substitutions = {
-        "#!/usr/bin/env bash": _LAUNCHER_PREABMLE,
+        "#!/usr/bin/bash": _LAUNCHER_PREABMLE,
         'export JS_BINARY__BINDIR="%s"' % real_binary.root.path: 'export JS_BINARY__BINDIR="$(pwd)"',
         'export JS_BINARY__TARGET_CPU="%s"' % ctx.expand_make_variables("", "$(TARGET_CPU)", {}): 'export JS_BINARY__TARGET_CPU="$(uname -m)"',
     }

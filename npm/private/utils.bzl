@@ -143,7 +143,7 @@ def _reverse_force_copy(rctx, label, dst = None):
         #         result = rctx.execute(["cmd.exe", "/C", "_reverse_force_copy.bat", src.replace("/", "\\"), dst.replace("/", "\\")])
 
     else:
-        rctx.file("_reverse_force_copy.sh", content = """#!/usr/bin/env bash
+        rctx.file("_reverse_force_copy.sh", content = """#!/usr/bin/bash
 set -o errexit -o nounset -o pipefail
 mkdir -p $(dirname $2)
 cp -f $1 $2
@@ -180,7 +180,7 @@ def _exists(rctx, p):
         #         result = rctx.execute(["cmd.exe", "/C", "_exists.bat", str(p).replace("/", "\\")])
 
     else:
-        rctx.file("_exists.sh", content = """#!/usr/bin/env bash
+        rctx.file("_exists.sh", content = """#!/usr/bin/bash
 set -o errexit -o nounset -o pipefail
 if [ ! -f $1 ]; then exit 42; fi
 """, executable = True)
