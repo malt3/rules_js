@@ -30,11 +30,11 @@ if [[ -z "${JS_BINARY__LOG_ERROR:-}" ]]; then export JS_BINARY__LOG_ERROR="1"; f
 # ==============================================================================
 
 if [ "${JS_BINARY__STDOUT_OUTPUT_FILE:-}" ] || [ "${JS_BINARY__SILENT_ON_SUCCESS:-}" ]; then
-    STDOUT_CAPTURE=$(mktemp)
+    STDOUT_CAPTURE=$(/usr/bin/mktemp)
 fi
 
 if [ "${JS_BINARY__STDERR_OUTPUT_FILE:-}" ] || [ "${JS_BINARY__SILENT_ON_SUCCESS:-}" ]; then
-    STDERR_CAPTURE=$(mktemp)
+    STDERR_CAPTURE=$(/usr/bin/mktemp)
 fi
 
 export JS_BINARY__LOG_PREFIX="aspect_rules_js[js_binary]"

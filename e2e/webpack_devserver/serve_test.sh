@@ -18,7 +18,7 @@ echo ""
 echo ""
 echo "TEST - $0: $1"
 
-ibazel_logs=$(mktemp)
+ibazel_logs=$(/usr/bin/mktemp)
 echo "Capturing ibazel logs to $ibazel_logs"
 ./node_modules/.bin/ibazel run "$1" "$BZLMOD_FLAG" >"$ibazel_logs" 2>&1 &
 ibazel_pid="$!"

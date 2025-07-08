@@ -19,11 +19,11 @@ set -o pipefail -o errexit -o nounset
 # ==============================================================================
 
 if [ "${JS_BINARY__STDOUT_OUTPUT_FILE:-}" ] || [ "${JS_BINARY__SILENT_ON_SUCCESS:-}" ]; then
-    STDOUT_CAPTURE=$(mktemp)
+    STDOUT_CAPTURE=$(/usr/bin/mktemp)
 fi
 
 if [ "${JS_BINARY__STDERR_OUTPUT_FILE:-}" ] || [ "${JS_BINARY__SILENT_ON_SUCCESS:-}" ]; then
-    STDERR_CAPTURE=$(mktemp)
+    STDERR_CAPTURE=$(/usr/bin/mktemp)
 fi
 
 export JS_BINARY__LOG_PREFIX="{{log_prefix_rule_set}}[{{log_prefix_rule}}]"
