@@ -1,0 +1,235 @@
+"""Forward intact runfiles edges and partition only the selected remainder."""
+
+load("@bazel_skylib//lib:paths.bzl", "paths")
+load("@rules_runfiles_group//runfiles_group:describe.bzl", "describe")
+load("//js/private:js_helpers.bzl", "gather_npm_sources")
+load("//npm/private:utils.bzl", "utils")
+
+_STORE = utils.package_store_root + "/"
+_STORE_PATH = "/node_modules/" + _STORE
+
+def _workspace_owners(files):
+    # npm_link_package pairs a public target (whose name the caller chooses)
+    # with a store target named <store_root>/<public target>. Require both
+    # owners in the runfiles. Imported stores can use additional /pkg targets
+    # and own links in other packages when breaking dependency cycles.
+    selected = {f.owner: True for f in files if f.owner}
+    owners = {}
+    for owner in selected:
+        if owner.name.startswith(_STORE):
+            link = owner.same_package_label(owner.name.removeprefix(_STORE))
+            if link in selected:
+                owners[owner] = True
+                owners[link] = True
+    return owners
+
+def _npm_role(f, npm, workspace_owners):
+    if f.is_source or not f.owner:
+        return "npm_payload" if f in npm else None
+    if f.owner in workspace_owners:
+        return "workspace_npm" if f.is_directory else "npm_links"
+
+    # Libraries and filegroups can forward package runfiles without forwarding
+    # JsInfo.npm_sources. Store outputs are payload trees or routing links.
+    if f.owner.name.startswith(_STORE) and _STORE_PATH in "/" + f.short_path:
+        return "npm_payload" if f.is_directory else "npm_links"
+    if f.is_directory:
+        return "npm_payload" if f in npm else None
+
+    # Bazel 7 lacks File.is_symlink. Restrict its fallback to generated public
+    # package entries and bin shims with the matching link target.
+    _, sep, tail = ("/" + f.short_path).rpartition("/node_modules/")
+    if sep:
+        if tail.startswith(".bin/") and (f in npm or f.owner.name.startswith("node_modules/")):
+            return "npm_links"
+        if getattr(f, "is_symlink", True) and (f in npm or f.owner.name == "node_modules/" + tail):
+            return "npm_links"
+    return "npm_payload" if f in npm else None
+
+def _edges(ctx):
+    # These are exactly the default_runfiles merged by gather_runfiles or by
+    # the two npm rules. Only data also adds DefaultInfo.files.
+    deps = {}
+    for attr in ctx.rule.attr._runfiles_group_attrs:
+        value = getattr(ctx.rule.attr, attr)
+        for dep in (value if type(value) == "list" else [value]):
+            if dep:
+                deps[dep.label] = dep
+    return deps
+
+def _file_path(prefix, f):
+    # Artifact short paths are already normalized except for the external
+    # repository prefix. Avoid normalizing every component of every npm path.
+    path = f.short_path
+    return path[3:] if path.startswith("../") else prefix + path
+
+def _destinations(rf, prefix, file_paths):
+    # SymlinkEntry identity is not meaningful. A root mapping can also spell
+    # the same destination as a workspace mapping or an ordinary file.
+    result = [file_paths[f] for f in rf.files.to_list()]
+    result.extend([paths.normalize(prefix + l.path) for l in rf.symlinks.to_list()])
+    result.extend([paths.normalize(l.path) for l in rf.root_symlinks.to_list()])
+    return result
+
+def _edges_to_merge(ctx, prefix, file_paths, blocked):
+    # RC2 can forward the complete child or replace it with a single entry.
+    # Reserve complete edges in canonical label order. For partial edges keep
+    # the child's unclaimed inputs under its label, splitting out npm below.
+    # For identical closures the first label wins, even if it is opaque.
+    # RC2 reveals which children are described only during the merge.
+    deps = _edges(ctx)
+    forward = {}
+    covered = {}
+    visited = {}
+    projected = {}
+    empties = {}
+    for label in sorted(deps):
+        dep = deps[label]
+        rf = dep[DefaultInfo].default_runfiles
+        if not rf or rf in visited:
+            continue
+        visited[rf] = True
+        destinations = _destinations(rf, prefix, file_paths)
+        empty_paths = rf.empty_filenames.to_list()
+        destinations.extend([paths.normalize(prefix + p) for p in empty_paths])
+        if not destinations:
+            continue
+
+        if any([p in covered or p in blocked for p in destinations]):
+            for path in destinations:
+                projected.setdefault(path, label)
+            continue
+        forward[label] = True
+        for path in empty_paths:
+            empties[path] = True
+        for path in destinations:
+            covered[path] = True
+
+    def _forward(_ctx, dep):
+        return "forward" if dep.label in forward else None
+
+    # Let the aspect decide whether an edge has its own description. Opaque
+    # edges can carry npm files too, but RC2 permits just one fallback entry.
+    def _opaque(_ctx, dep):
+        if dep.label in forward:
+            return describe.entry(name = dep.label, content = dep[DefaultInfo].default_runfiles)
+        return None
+
+    merges = [describe.merge_from(attr, on_described = _forward, fallback = _opaque) for attr in ctx.rule.attr._runfiles_group_attrs]
+    return merges, projected, covered, empties
+
+def _partition(target, ctx, executable = None):
+    rf = target[DefaultInfo].default_runfiles
+    if not rf:
+        return describe.node(merge_from = [])
+
+    prefix = ctx.workspace_name + "/"
+    add = []
+
+    # A path alone cannot represent multiple distinct Files, or a workspace
+    # and root link to the same place. Keep *all* components of such a path
+    # together for strict validation and Bazel's effective-path resolution.
+    # Every selected edge merges its entire default_runfiles. Index the paths
+    # once here and reuse them when checking those children for overlap.
+    file_paths = {f: _file_path(prefix, f) for f in rf.files.to_list()}
+    seen = {}
+    blocked = {}
+    for path in _destinations(rf, prefix, file_paths):
+        if path in seen:
+            blocked[path] = True
+        seen[path] = True
+
+    names = {}
+    if executable:
+        names[_file_path(prefix, executable)] = target.label
+        for f in target[OutputGroupInfo].launcher_js.to_list():
+            names[_file_path(prefix, f)] = target.label
+        for f in target[OutputGroupInfo].node_runtime.to_list():
+            names[_file_path(prefix, f)] = "rules_js#node"
+        blocked.update(names)
+
+    merges, projected, covered, empties = _edges_to_merge(ctx, prefix, file_paths, blocked)
+    if empties != {path: True for path in rf.empty_filenames.to_list()}:
+        # Synthetic empty files are only recoverable with an intact runfiles
+        # object. An edge may have to be projected, or merging may change the
+        # set of implicit Python initializers. Preserve the exact parent view.
+        return describe.node(
+            add = [describe.entry(name = target.label, content = rf, do_not_merge = True)],
+            merge_from = [],
+            executable_group = target.label if executable else None,
+        )
+
+    # Data also supplies default outputs. Select from the parent's actual
+    # files so that omitted types, unselected JsInfo channels and data_runfiles
+    # cannot leak in. A copied source has the same logical path.
+    data = getattr(ctx.rule.attr, "data", [])
+    for dep in sorted(data, key = _label):
+        for f in dep[DefaultInfo].files.to_list():
+            projected.setdefault(_file_path(prefix, f), dep.label)
+
+    npm = {f: True for f in gather_npm_sources([target], data).to_list()}
+    workspace_owners = _workspace_owners(file_paths)
+    files = {}
+    third_party = {}
+    for f, path in file_paths.items():
+        if path in covered:
+            continue
+        name = names.get(path)
+        if name == None:
+            role = _npm_role(f, npm, workspace_owners)
+            if role:
+                # The store label includes the package version and peer variant.
+                # Keep routes separate even when they have the same owner.
+                name = "rules_js#{}/{}".format(role, f.owner or target.label)
+                if role != "workspace_npm":
+                    third_party[name] = True
+            else:
+                name = projected.get(path, f.owner or target.label)
+                if name == target.label and executable:
+                    name = "rules_js#first_party"
+            if path in blocked:
+                names[path] = name
+        files.setdefault(name, []).append(f)
+
+    symlinks = {}
+    roots = {}
+    for links, groups, base in [(rf.symlinks, symlinks, prefix), (rf.root_symlinks, roots, "")]:
+        for link in links.to_list():
+            path = paths.normalize(base + link.path)
+            if path in covered:
+                continue
+            name = names.get(path, projected.get(path, "rules_js#first_party"))
+            groups.setdefault(name, {})[(link.path, link.target_file)] = link
+            files.setdefault(name, [])
+
+    for name, members in files.items():
+        content = depset(members)
+        if name in symlinks or name in roots:
+            content = ctx.runfiles(
+                transitive_files = content,
+                symlinks = depset(symlinks.get(name, {}).values()),
+                root_symlinks = depset(roots.get(name, {}).values()),
+            )
+        if name == "rules_js#node":
+            add.append(describe.entry(name = name, content = content, kind = "foundation", rank = describe.RANK_FOUNDATION))
+        else:
+            add.append(describe.entry(
+                name = name,
+                content = content,
+                kind = "third_party" if name in third_party else "first_party",
+                rank = describe.RANK_SHARED_DEPS if name in third_party else describe.RANK_EXECUTABLE,
+                do_not_merge = executable != None and name == target.label,
+            ))
+    return describe.node(add = add, merge_from = merges, executable_group = target.label if executable else None)
+
+def _label(dep):
+    return dep.label
+
+def _library(target, ctx):
+    return _partition(target, ctx)
+
+def _binary(target, ctx):
+    return _partition(target, ctx, target[DefaultInfo].files_to_run.executable)
+
+binary_describer = describe.make_describer_rule(describe = _binary)
+library_describer = describe.make_describer_rule(describe = _library)
