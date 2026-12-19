@@ -1,0 +1,367 @@
+load("@npm//:typescript/package_json.bzl", typescript_bin = "bin")
+load("@rules_runfiles_group//runfiles_group:runfiles_group_analysis_test.bzl", "runfiles_group_analysis_test")
+load("//js:defs.bzl", "js_binary", "js_library", "js_test")
+load("//npm:defs.bzl", "npm_link_package", "npm_package")
+load(":edges.bzl", "asset", "edge_test", "foreign_data", "foreign_hint", "shared_copy_test")
+load(":test.bzl", "mapped_data", "membership_test", "opaque_js")
+
+typescript_bin.tsc(
+    name = "compile",
+    srcs = ["local.cts"],
+    outs = ["local.cjs"],
+    args = [
+        "--skipLibCheck",
+        "--module",
+        "node16",
+        "local.cts",
+    ],
+    chdir = package_name(),
+)
+
+alias(
+    name = "jsonpath",
+    actual = "//:node_modules/jsonpath-plus",
+)
+
+js_library(
+    name = "lib",
+    srcs = ["local.cjs"],
+    data = [":jsonpath"],
+)
+
+js_library(
+    name = "facade",
+    deps = [":lib"],
+)
+
+npm_package(
+    name = "packed",
+    srcs = ["local.cjs"],
+    package = "@workspace/packed",
+    version = "1.2.3",
+)
+
+# The target name need not match the scoped npm name.
+npm_link_package(
+    name = "packed_link",
+    src = ":packed",
+)
+
+genrule(
+    name = "node_modules/packed",
+    outs = ["node_modules/bundle.js"],
+    cmd = "echo 42 >$@",
+)
+
+js_binary(
+    name = "app",
+    data = [
+        "local.cts",
+        ":facade",
+        ":node_modules/packed",
+        ":packed_link",
+        "//:node_modules/jsonpath-plus",  # Also present through lib and its alias.
+    ],
+    entry_point = "main.cjs",
+    # Keep one artifact at this runfiles path. The generated local.cjs still
+    # exercises TypeScript output selection through the library.
+    no_copy_to_bin = ["local.cts"],
+)
+
+membership_test(
+    name = "membership",
+    binary = ":app",
+    link = "//:node_modules/jsonpath-plus",
+    sources = [
+        "local.cjs",
+        "local.cts",
+        "node_modules/bundle.js",
+    ],
+    workspace_link = ":packed_link",
+)
+
+runfiles_group_analysis_test(
+    name = "complete_groups",
+    binaries = [
+        ":app",
+        ":nested",
+        ":projected",
+    ],
+    overlapping_group_behavior = "error",
+    require_describer = True,
+)
+
+mapped_data(
+    name = "mapped",
+    src = "local.cjs",
+)
+
+js_library(
+    name = "mapped_lib",
+    data = [
+        ":jsonpath",
+        ":mapped",
+        "//:node_modules/jsonpath-plus/dir",
+    ],
+)
+
+filegroup(
+    name = "opaque_lib",
+    srcs = [":lib"],
+)
+
+npm_link_package(
+    name = "node_modules/local-lib",
+    src = ":lib",
+    package = "local-lib",
+)
+
+js_test(
+    name = "with_mappings",
+    data = [
+        ":lib",
+        ":mapped_lib",
+        ":node_modules/local-lib",
+        ":opaque_lib",
+        ":packed_link",
+        "//:node_modules/jsonpath-plus/dir",
+    ],
+    entry_point = "local_package_test.cjs",
+)
+
+runfiles_group_analysis_test(
+    name = "mapped_groups",
+    binaries = [":with_mappings"],
+    overlapping_group_behavior = "error",
+    require_describer = True,
+)
+
+opaque_js(
+    name = "npm_projection",
+    src = ":jsonpath",
+)
+
+js_binary(
+    name = "projected",
+    data = [
+        "local.cjs",
+        ":npm_projection",
+    ],
+    entry_point = "main.cjs",
+)
+
+membership_test(
+    name = "projected_membership",
+    binary = ":projected",
+    link = ":jsonpath",
+    sources = ["local.cjs"],
+)
+
+opaque_js(
+    name = "export_a",
+    src = ":jsonpath",
+    export_runfiles = True,
+)
+
+opaque_js(
+    name = "export_b",
+    src = ":jsonpath",
+    export_runfiles = True,
+)
+
+# These opaque edges forward npm and Node runfiles also selected directly
+# by the parent. Looking only at siblings of a filegroup misses this case.
+filegroup(
+    name = "wrapped_binary",
+    srcs = [":app"],
+)
+
+js_library(
+    name = "bridge",
+    data = [
+        ":export_a",
+        ":opaque_lib",
+        "//:node_modules/jsonpath-plus/dir",
+    ],
+)
+
+js_test(
+    name = "nested",
+    data = [
+        ":bridge",
+        ":jsonpath",
+        ":node_modules/local-lib",
+        ":wrapped_binary",
+    ],
+    entry_point = "local_package_test.cjs",
+)
+
+js_binary(
+    name = "opaque_pair",
+    data = [
+        ":export_a",
+        ":export_b",
+        ":opaque_lib",
+    ],
+    entry_point = "main.cjs",
+)
+
+runfiles_group_analysis_test(
+    name = "opaque_pair_groups",
+    binaries = [":opaque_pair"],
+    overlapping_group_behavior = "error",
+    require_describer = True,
+)
+
+foreign_hint(name = "foreign_hint")
+
+foreign_data(
+    name = "foreign",
+    src = "foreign.json",
+    npm = ":jsonpath",
+    unused = "unused.json",
+)
+
+js_library(
+    name = "data_bridge",
+    deps = [":foreign"],
+)
+
+[asset(
+    name = name,
+    src = name + ".json",
+    shared = "shared.json",
+    unused = "unused.json",
+) for name in [
+    "alpha",
+    "beta",
+]]
+
+DATA_EDGES = [
+    ":alpha",
+    ":beta",
+    ":data_bridge",
+]
+
+[js_binary(
+    name = name,
+    copy_data_to_bin = False,
+    data = inputs,
+    entry_point = "assets.cjs",
+) for name, inputs in [
+    ("assets", DATA_EDGES),
+    (
+        "reversed_assets",
+        DATA_EDGES[::-1],
+    ),
+]]
+
+membership_test(
+    name = "foreign_npm_membership",
+    binary = ":assets",
+    link = "//:node_modules/jsonpath-plus",
+)
+
+js_binary(
+    name = "foreign_outputs",
+    copy_data_to_bin = False,
+    # The bridge sorts before the direct edge. Only the direct data edge
+    # contributes the extra default output of the same foreign producer.
+    data = [
+        "local.cjs",
+        ":alpha",
+        ":beta",
+        ":data_bridge",
+        ":foreign",
+    ],
+    entry_point = "main.cjs",
+)
+
+edge_test(
+    name = "edges",
+    assets = [
+        ":alpha",
+        ":beta",
+    ],
+    binaries = [
+        ":assets",
+        ":reversed_assets",
+        ":foreign_outputs",
+    ],
+    dependency = ":foreign",
+    foreign = "foreign.json",
+    unused = "unused.json",
+    with_outputs = ":foreign_outputs",
+)
+
+runfiles_group_analysis_test(
+    name = "asset_groups",
+    binaries = [
+        ":assets",
+        ":reversed_assets",
+        ":foreign_outputs",
+    ],
+    overlapping_group_behavior = "error",
+    require_describer = True,
+)
+
+# Both libraries copy the same source to one execution path. Through a
+# source-less bridge the JS binary gets these files via JsInfo, not data.files.
+[js_library(
+    name = "shared_" + side,
+    srcs = [
+        side + ".json",
+        "shared.json",
+    ],
+) for side in [
+    "alpha",
+    "beta",
+]]
+
+[js_library(
+    name = "bridge_" + order,
+    deps = deps,
+) for order, deps in [
+    (
+        "ab",
+        [
+            ":shared_alpha",
+            ":shared_beta",
+        ],
+    ),
+    (
+        "ba",
+        [
+            ":shared_beta",
+            ":shared_alpha",
+        ],
+    ),
+]]
+
+[js_binary(
+    name = "copies_" + order,
+    data = [":bridge_" + order],
+    entry_point = "copies.cjs",
+) for order in [
+    "ab",
+    "ba",
+]]
+
+shared_copy_test(
+    name = "stable_shared_copy",
+    binaries = [
+        ":copies_ab",
+        ":copies_ba",
+    ],
+    owner = ":shared_alpha",
+)
+
+runfiles_group_analysis_test(
+    name = "shared_copy_groups",
+    binaries = [
+        ":copies_ab",
+        ":copies_ba",
+    ],
+    overlapping_group_behavior = "error",
+    require_describer = True,
+)
