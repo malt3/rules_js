@@ -1,0 +1,11 @@
+load(":describe.bzl", "binary_describer", "library_describer", "link_describer", "store_describer")
+
+package(default_visibility = ["//visibility:public"])
+
+binary_describer(name = "binary")
+
+library_describer(name = "library")
+
+link_describer(name = "link")
+
+store_describer(name = "store")

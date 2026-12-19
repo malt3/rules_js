@@ -3,6 +3,7 @@
 JsInfo = provider(
     doc = "Encapsulates information provided by rules in rules_js and derivative rule sets",
     fields = {
+        "_runfiles_group_owner": "Internal: the native JS producer that describes these default runfiles, if any.",
         "target": "The label of target that created this JsInfo",
         "sources": "A depset of source files produced by the target",
         "types": "A depset of typings files produced by the target",
@@ -20,7 +21,8 @@ def js_info(
         transitive_sources = None,
         transitive_types = None,
         npm_sources = None,
-        npm_package_store_infos = None):
+        npm_package_store_infos = None,
+        _runfiles_group_owner = None):
     """Construct a JsInfo.
 
     Args:
@@ -30,6 +32,7 @@ def js_info(
         transitive_sources: See JsInfo documentation
         transitive_types: See JsInfo documentation
         npm_sources: See JsInfo documentation
+        _runfiles_group_owner: Internal. Label of the native producer with registered runfiles hints.
         npm_package_store_infos: See JsInfo documentation
 
     Returns:
@@ -80,6 +83,7 @@ def js_info(
 
     return JsInfo(
         target = target,
+        _runfiles_group_owner = _runfiles_group_owner,
         sources = sources,
         types = types,
         transitive_sources = transitive_sources,

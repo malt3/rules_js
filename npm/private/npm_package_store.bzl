@@ -31,6 +31,8 @@ https://github.com/npm/rfcs/blob/main/accepted/0042-isolated-mode.md.
 """
 
 _ATTRS = {
+    "_aspect_rule_hints": attr.label_list(default = [Label("//js/private/runfiles_group:store")]),
+    "_runfiles_group_attrs": attr.string_list(default = ["src"]),
     "src": attr.label(
         doc = """A target providing a `NpmPackageInfo` or `JsInfo` containing the package sources.
         """,
@@ -443,6 +445,10 @@ deps of npm_package_store must be in the same package.""" % (ctx.label.package, 
     providers = [
         JsInfo(
             target = ctx.label,
+            _runfiles_group_owner = ctx.label if Label("//js/private/runfiles_group:store") in [
+                hint.label
+                for hint in getattr(ctx.attr, "_aspect_rule_hints", [])
+            ] else None,
             npm_sources = npm_sources,
             sources = sources_depset,
             transitive_sources = sources_depset,

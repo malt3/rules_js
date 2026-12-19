@@ -259,6 +259,10 @@ def _js_library_impl(ctx):
         ),
         js_info(
             target = ctx.label,
+            _runfiles_group_owner = ctx.label if Label("//js/private/runfiles_group:library") in [
+                hint.label
+                for hint in getattr(ctx.attr, "_aspect_rule_hints", [])
+            ] else None,
             sources = sources,
             types = types,
             transitive_sources = transitive_sources,
@@ -285,7 +289,10 @@ js_library_lib = struct(
 js_library = rule(
     doc = _DOC,
     implementation = js_library_lib.implementation,
-    attrs = js_library_lib.attrs,
+    attrs = js_library_lib.attrs | {
+        "_aspect_rule_hints": attr.label_list(default = [Label("//js/private/runfiles_group:library")]),
+        "_runfiles_group_attrs": attr.string_list(default = ["data", "srcs", "types", "deps"]),
+    },
     provides = js_library_lib.provides,
     toolchains = COPY_FILE_TO_BIN_TOOLCHAINS,
 )

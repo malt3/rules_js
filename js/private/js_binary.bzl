@@ -796,11 +796,11 @@ def _create_launcher(ctx, log_prefix_rule_set, log_prefix_rule, fixed_args = [],
         launcher = create_windows_native_launcher_script(ctx, bash_launcher) if is_windows else bash_launcher
         launcher_files = [bash_launcher]
 
-    launcher_files.extend(paths.toolchain_files)
+    runtime_files = list(paths.toolchain_files)
     if nodeinfo.node:
-        launcher_files.append(nodeinfo.node)
+        runtime_files.append(nodeinfo.node)
 
-    launcher_files.extend(ctx.files._node_patches_files + [
+    runtime_files.extend(ctx.files._node_patches_files + [
         ctx.file._node_patches,
         ctx.file._launcher_preload,
         ctx.file._launcher_util,
@@ -810,7 +810,7 @@ def _create_launcher(ctx, log_prefix_rule_set, log_prefix_rule, fixed_args = [],
     # report, and enables collection for its child processes by setting NODE_V8_COVERAGE.
     # Nothing reads the profiles of any other program, so it does not collect for them.
     if _generates_coverage_report(ctx):
-        launcher_files.append(ctx.file._coverage_bootstrap)
+        runtime_files.append(ctx.file._coverage_bootstrap)
 
     transitive_launcher_files = None
     if ctx.attr.include_npm:
@@ -836,7 +836,7 @@ def _create_launcher(ctx, log_prefix_rule_set, log_prefix_rule, fixed_args = [],
     ))
 
     runfiles = data_runfiles.merge(ctx.runfiles(
-        files = launcher_files,
+        files = launcher_files + runtime_files,
         transitive_files = transitive_launcher_files,
     ))
 
@@ -844,6 +844,10 @@ def _create_launcher(ctx, log_prefix_rule_set, log_prefix_rule, fixed_args = [],
         executable = launcher,
         runfiles = runfiles,
         data_runfiles = data_runfiles,
+        node_runtime = depset(
+            runtime_files,
+            transitive = [transitive_launcher_files] if transitive_launcher_files else [],
+        ),
         chdir = chdir,
         # The generated JavaScript launcher, empty when the bash launcher is in use. A depset
         # so that a rule built on create_launcher can republish it verbatim in a `launcher_js`
@@ -911,6 +915,9 @@ def _js_binary_impl(ctx):
             runfiles = runfiles,
         ),
         OutputGroupInfo(
+            # Preserve the selected Node files for aspect consumers on Bazel 7,
+            # where aspects cannot traverse the runtime toolchain.
+            node_runtime = launcher.node_runtime,
             # The entry point and its data, excluding the launcher/node/npm/node-patches
             # toolchain scaffolding. Consumed by js_run_binary when
             # use_execroot_entry_point is enabled.
@@ -972,16 +979,22 @@ js_binary_lib = struct(
     ] + COPY_FILE_TO_BIN_TOOLCHAINS,
 )
 
+_BINARY_ATTRS = js_binary_lib.attrs | {
+    "_aspect_rule_hints": attr.label_list(default = [Label("//js/private/runfiles_group:binary")]),
+    "_runfiles_group_attrs": attr.string_list(default = ["data"]),
+}
+
 js_binary = rule(
     implementation = js_binary_lib.implementation,
-    attrs = js_binary_lib.attrs,
+    attrs = _BINARY_ATTRS,
     executable = True,
     toolchains = js_binary_lib.toolchains,
 )
 
 js_test = rule(
     implementation = js_binary_lib.implementation,
-    attrs = dict(js_binary_lib.attrs, **{
+    attrs = dict(_BINARY_ATTRS, **{
+        "_runfiles_group_attrs": attr.string_list(default = ["data", "_lcov_merger"]),
         "env_inherit": attr.string_list(
             default = [],
             doc = "Specifies additional environment variables to inherit from the external environment when the test is executed by bazel test.",

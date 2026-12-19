@@ -20,6 +20,8 @@ https://github.com/npm/rfcs/blob/main/accepted/0042-isolated-mode.md.
 """
 
 _ATTRS = {
+    "_aspect_rule_hints": attr.label_list(default = [Label("//js/private/runfiles_group:link")]),
+    "_runfiles_group_attrs": attr.string_list(default = ["src"]),
     "src": attr.label(
         doc = """The npm_package_store target to link as a direct dependency.""",
         providers = [NpmPackageStoreInfo, JsInfo],
@@ -127,6 +129,7 @@ def _npm_link_package_store_impl(ctx):
         ),
         JsInfo(
             target = ctx.label,
+            _runfiles_group_owner = ctx.label,
             sources = store_js_info.sources,
             transitive_sources = store_js_info.transitive_sources,
             types = store_js_info.types,
