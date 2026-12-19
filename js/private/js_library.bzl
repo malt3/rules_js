@@ -285,7 +285,10 @@ js_library_lib = struct(
 js_library = rule(
     doc = _DOC,
     implementation = js_library_lib.implementation,
-    attrs = js_library_lib.attrs,
+    attrs = js_library_lib.attrs | {
+        "_aspect_rule_hints": attr.label_list(default = [Label("//js/private/runfiles_group:library")]),
+        "_runfiles_group_attrs": attr.string_list(default = ["data", "deps", "srcs", "types"]),
+    },
     provides = js_library_lib.provides,
     toolchains = COPY_FILE_TO_BIN_TOOLCHAINS,
 )
